@@ -1,0 +1,6 @@
+{
+  "name": "Querytel Sentinel",
+  "description": "Querytel Sentinel — Security Operations & Threat Intelligence Platform. Enterprise SOC foundation with modular architecture, simulated security telemetry, threat detection, incident investigation, analytics, audit logging, and integrated Zero-Day Sandbox.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
