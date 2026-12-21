@@ -3,8 +3,6 @@ build/
 dist/
 coverage/
 .DS_Store
-.env
-.env.*
 *.log
 .env*
 !.env.example
