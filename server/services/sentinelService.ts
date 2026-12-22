@@ -3335,58 +3335,171 @@ export class SentinelService {
     const result = await provider.lookupIndicator(safeTargetValue, targetType);
     const safeSummary = redactUrlsInText(result.summary);
     const activeAnalyst = await this.resolveActingAnalyst(actor);
+    const isCacheHit = result.metadata?.cacheHit === true;
+    const confidence = Math.max(0, Math.min(100, Math.round(result.confidence ?? 60)));
 
-    await this.store.runInTransaction(async (tx) => {
-      if (targetIndicator && result.available && result.reputation) {
-        const freshIndicator = await tx.indicators.findByIdForUpdate(targetIndicator.id);
-        if (freshIndicator) {
-          await tx.indicators.update(freshIndicator.id, {
-            sourceEvidence: [
-              ...freshIndicator.sourceEvidence,
-              {
-                id: await tx.ids.nextId('indicator_source', 'EXT-SRC-'),
-                sourceName: provider.name,
-                providerId: provider.providerId,
-                origin: 'EXTERNAL_THREAT_INTEL',
-                isSimulated: false,
-                reputation: result.reputation,
-                reputationScore: result.reputationScore ?? null,
-                confidence: result.confidence ?? 60,
-                retrievedAt: result.retrievedAt,
-                summary: safeSummary,
-                metadata: result.metadata,
-              },
-            ],
-            history: [
-              ...freshIndicator.history,
-              {
-                id: await tx.ids.nextId('indicator_history', 'IOC-H-'),
-                timestamp: result.retrievedAt,
-                actorId: activeAnalyst.id,
-                actorName: activeAnalyst.name,
-                actionType: 'provider_checked',
-                summary: `Retrieved live ${provider.name} assessment: ${safeSummary}`,
-              },
-            ],
-          });
+    const runPersistTransaction = async (allowCreate: boolean): Promise<void> => {
+      await this.store.runInTransaction(async (tx) => {
+        if (targetIndicator && result.available && result.reputation) {
+          const freshIndicator = await tx.indicators.findByIdForUpdate(targetIndicator.id);
+          if (freshIndicator) {
+            await tx.indicators.update(freshIndicator.id, {
+              sourceEvidence: [
+                ...freshIndicator.sourceEvidence,
+                {
+                  id: await tx.ids.nextId('indicator_source', 'EXT-SRC-'),
+                  sourceName: provider.name,
+                  providerId: provider.providerId,
+                  origin: 'EXTERNAL_THREAT_INTEL',
+                  isSimulated: false,
+                  reputation: result.reputation,
+                  reputationScore: result.reputationScore ?? null,
+                  confidence: result.confidence ?? 60,
+                  retrievedAt: result.retrievedAt,
+                  summary: safeSummary,
+                  metadata: result.metadata,
+                },
+              ],
+              history: [
+                ...freshIndicator.history,
+                {
+                  id: await tx.ids.nextId('indicator_history', 'IOC-H-'),
+                  timestamp: result.retrievedAt,
+                  actorId: activeAnalyst.id,
+                  actorName: activeAnalyst.name,
+                  actionType: 'provider_checked',
+                  summary: `Retrieved live ${provider.name} assessment: ${safeSummary}`,
+                },
+              ],
+            });
+          }
+        } else if (!targetIndicator && result.available && result.reputation && !isCacheHit) {
+          const matchedIndicator = await tx.indicators.findByNormalizedValue(
+            targetType,
+            safeTargetValue,
+          );
+          if (matchedIndicator) {
+            const freshIndicator = await tx.indicators.findByIdForUpdate(matchedIndicator.id);
+            if (freshIndicator) {
+              await tx.indicators.update(freshIndicator.id, {
+                sourceEvidence: [
+                  ...freshIndicator.sourceEvidence,
+                  {
+                    id: await tx.ids.nextId('indicator_source', 'EXT-SRC-'),
+                    sourceName: provider.name,
+                    providerId: provider.providerId,
+                    origin: 'EXTERNAL_THREAT_INTEL',
+                    isSimulated: false,
+                    reputation: result.reputation,
+                    reputationScore: result.reputationScore ?? null,
+                    confidence,
+                    retrievedAt: result.retrievedAt,
+                    summary: safeSummary,
+                    metadata: result.metadata,
+                  },
+                ],
+                history: [
+                  ...freshIndicator.history,
+                  {
+                    id: await tx.ids.nextId('indicator_history', 'IOC-H-'),
+                    timestamp: result.retrievedAt,
+                    actorId: activeAnalyst.id,
+                    actorName: activeAnalyst.name,
+                    actionType: 'provider_checked',
+                    summary: `Retrieved live ${provider.name} assessment: ${safeSummary}`,
+                  },
+                ],
+              });
+            }
+          } else if (allowCreate) {
+            const derivedSeverity: SeverityLevel =
+              result.reputation === 'malicious'
+                ? 'high'
+                : result.reputation === 'suspicious'
+                  ? 'medium'
+                  : 'info';
+            const nextIndicator: ThreatIndicator = {
+              id: await tx.ids.nextId('indicator', 'EXT-IOC-'),
+              type: targetType,
+              value: safeTargetValue,
+              origin: 'EXTERNAL_THREAT_INTEL',
+              isSimulated: false,
+              reputation: result.reputation,
+              reputationScore: result.reputationScore ?? null,
+              reputationRationale: safeSummary,
+              confidence,
+              severity: derivedSeverity,
+              description: safeSummary,
+              threatActor: null,
+              campaign: null,
+              malwareFamily: null,
+              firstSeen: result.retrievedAt,
+              lastSeen: result.retrievedAt,
+              tags: ['external-threat-intel', provider.providerId],
+              sourceFeed: provider.name,
+              active: true,
+              reviewed: false,
+              reviewedByAnalystId: null,
+              reviewedByAnalystName: null,
+              reviewedAt: null,
+              sourceEvidence: [
+                {
+                  id: await tx.ids.nextId('indicator_source', 'EXT-SRC-'),
+                  sourceName: provider.name,
+                  providerId: provider.providerId,
+                  origin: 'EXTERNAL_THREAT_INTEL',
+                  isSimulated: false,
+                  reputation: result.reputation,
+                  reputationScore: result.reputationScore ?? null,
+                  confidence,
+                  retrievedAt: result.retrievedAt,
+                  summary: safeSummary,
+                  metadata: result.metadata,
+                },
+              ],
+              comments: [],
+              history: [
+                {
+                  id: await tx.ids.nextId('indicator_history', 'IOC-H-'),
+                  timestamp: result.retrievedAt,
+                  actorId: activeAnalyst.id,
+                  actorName: activeAnalyst.name,
+                  actionType: 'provider_checked',
+                  summary: `Created from live ${provider.name} assessment: ${safeSummary}`,
+                },
+              ],
+            };
+            await tx.indicators.create(nextIndicator);
+          }
         }
-      }
 
-      await tx.auditLogs.create({
-        id: await tx.ids.nextId('audit', 'SIM-AUD-'),
-        timestamp: result.retrievedAt,
-        actorAnalystId: activeAnalyst.id,
-        actorName: activeAnalyst.name,
-        action: 'indicator.external_provider.checked',
-        resourceType: 'indicator',
-        resourceId: targetIndicator?.id ?? safeTargetValue,
-        origin: result.available ? 'EXTERNAL_THREAT_INTEL' : 'SIMULATED',
-        isSimulated: !result.available,
-        outcome: result.available ? 'success' : 'error',
-        sourceContext: 'Threat Intelligence Module',
-        details: safeSummary,
+        await tx.auditLogs.create({
+          id: await tx.ids.nextId('audit', 'SIM-AUD-'),
+          timestamp: result.retrievedAt,
+          actorAnalystId: activeAnalyst.id,
+          actorName: activeAnalyst.name,
+          action: 'indicator.external_provider.checked',
+          resourceType: 'indicator',
+          resourceId: targetIndicator?.id ?? safeTargetValue,
+          origin: result.available ? 'EXTERNAL_THREAT_INTEL' : 'SIMULATED',
+          isSimulated: !result.available,
+          outcome: result.available ? 'success' : 'error',
+          sourceContext: 'Threat Intelligence Module',
+          details: safeSummary,
+        });
       });
-    });
+    };
+
+    try {
+      await runPersistTransaction(true);
+    } catch (err) {
+      if (!targetIndicator && isUniqueConstraintViolation(err, 'uq_threat_indicators_normalized')) {
+        // Concurrent standalone lookup created the normalized indicator first; re-run to attach evidence.
+        await runPersistTransaction(false);
+      } else {
+        throw err;
+      }
+    }
 
     return {
       ...result,

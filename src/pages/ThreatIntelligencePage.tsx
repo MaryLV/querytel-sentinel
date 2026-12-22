@@ -350,6 +350,12 @@ export function ThreatIntelligencePage({
     }
     try {
       const res = await sentinelApi.lookupExternalThreatProvider(providerId, payload);
+      if (res.data.available && res.data.reputation && !res.data.metadata?.cacheHit) {
+        setReloadToken((t) => t + 1);
+        if (selectedIndicatorId) {
+          void loadIndicatorDetail(selectedIndicatorId);
+        }
+      }
       return res.data;
     } catch (err) {
       throw new Error(handleAuthError(err, 'External provider lookup failed.'));
