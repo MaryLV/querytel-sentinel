@@ -44,7 +44,7 @@ export function InfrastructureHealthPanel({
             </span>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
-            <span>{health?.stage ?? 'Stage 2 Console'} · Node / Express Runtime</span>
+            <span>Querytel Sentinel API · Node / Express Runtime</span>
             <span className="font-mono">
               Live Infra Monitoring: {health?.monitoringLiveInfrastructure ? 'Enabled' : 'Disabled'}
             </span>
@@ -67,7 +67,7 @@ export function InfrastructureHealthPanel({
           </div>
           <p className="text-[11px] text-[#94A3B8] pt-1 leading-relaxed">
             Simulated inventory derived from dataset fields. Querytel Sentinel does not monitor
-            live servers, endpoints, or production networks in this stage.
+            live servers, endpoints, or production networks in this demo environment.
           </p>
         </div>
       </div>

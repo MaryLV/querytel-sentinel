@@ -1,5 +1,5 @@
 import { BarChart3 } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { AuditExplorerPanel } from '../components/audit/AuditExplorerPanel';
 import { ReportGeneratorWorkspace } from '../components/audit/ReportGeneratorWorkspace';
 import { ReportHistoryTable } from '../components/audit/ReportHistoryTable';
@@ -85,6 +85,88 @@ export function AuditReportingPage({ onNavigate }: AuditReportingPageProps) {
     (signal) => sentinelApi.listDatasetImports({ limit: 100, offset: 0 }, signal),
     [],
   );
+
+  // Visitor-only sample preview source: strictly scoped to public SIMULATED aggregate analytics.
+  const sampleAnalyticsQuery = useSentinelQuery(
+    (signal) =>
+      sentinelApi.getSecurityAnalytics(
+        { timeRange: 'all', origin: 'SIMULATED' },
+        signal,
+      ),
+    [],
+    { enabled: !authenticated },
+  );
+
+  const samplePreview = useMemo<GeneratedReportPayload | null>(() => {
+    if (authenticated) return null;
+    const data = sampleAnalyticsQuery.data;
+    if (!data || data.origin !== 'SIMULATED' || data.isSimulated !== true) {
+      return null;
+    }
+
+    const totalEvents = data.operationalOverview.totalEventsInScope;
+    const blockedEvents = data.operationalOverview.blockedEventsCount;
+    const det = data.detectionSummary;
+    const inc = data.incidentSummary;
+    const ti = data.threatIntelligenceSummary;
+
+    return {
+      reportType: 'executive_security_summary',
+      title: 'Sample Executive Security Summary (Simulated Demo Data)',
+      subtitle:
+        'Read-only portfolio illustration computed strictly from aggregate SIMULATED metrics. No operational audit logs or live exports are included.',
+      generatedAt: data.anchorTimestamp,
+      generatedByAnalystId: 'sample-demo',
+      generatedByAnalystName: 'Simulated Demo Preview',
+      reportingPeriod: 'all',
+      appliedFilters: { origin: 'SIMULATED' },
+      origin: 'SIMULATED',
+      isSimulated: true,
+      provenanceStatement:
+        'SAMPLE PREVIEW — SIMULATED ONLY: Built strictly from public SIMULATED aggregate counts. Excludes LOCAL_TELEMETRY, EXTERNAL_THREAT_INTEL, real audit logs, analyst identities, and protected report snapshots.',
+      executiveSummary: `Simulated corpus snapshot covering ${totalEvents} security event(s) (${blockedEvents} blocked), ${det.totalDetections} triggered detection(s), ${inc.totalIncidents} incident record(s) (${inc.activeIncidentsCount} active), and ${ti.totalIndicators} simulated threat indicator(s). Live report generation and PDF/CSV exports require an authenticated analyst session.`,
+      keyMetrics: [
+        { label: 'Simulated Events', value: String(totalEvents), tone: 'info' },
+        { label: 'Blocked Events', value: String(blockedEvents), tone: 'healthy' },
+        { label: 'Detections', value: String(det.totalDetections), tone: 'neutral' },
+        { label: 'Active Incidents', value: String(inc.activeIncidentsCount), tone: 'high' },
+        { label: 'Crit/High Incidents', value: String(inc.criticalAndHighCount), tone: 'critical' },
+        { label: 'Malicious IOCs (Sim)', value: String(ti.maliciousCount), tone: 'critical' },
+      ],
+      findings: [
+        `${det.criticalAndHighCount} critical or high-severity simulated detection(s) recorded across ${det.activeRulesCount} active rule(s).`,
+        `${inc.resolvedAndClosedCount} of ${inc.totalIncidents} simulated incident(s) are resolved or closed.`,
+        `${ti.maliciousCount} malicious and ${ti.suspiciousCount} suspicious indicator(s) tracked within the simulated corpus.`,
+        'Audit trail records, archived report snapshots, and PDF/CSV export pipelines remain protected behind analyst authentication and RBAC.',
+      ],
+      tables: [
+        {
+          title: 'Simulated Detections by Severity',
+          description: 'Aggregate detection counts strictly within origin=SIMULATED.',
+          columns: ['Severity', 'Count'],
+          rows: det.bySeverity.map((row) => [row.severity.toUpperCase(), String(row.count)]),
+        },
+        {
+          title: 'Simulated Incidents by Status',
+          description: 'Aggregate incident counts strictly within origin=SIMULATED.',
+          columns: ['Status', 'Count'],
+          rows: inc.byStatus.map((row) => [row.status, String(row.count)]),
+        },
+        {
+          title: 'Simulated IOCs by Reputation',
+          description: 'Aggregate indicator reputation counts strictly within origin=SIMULATED.',
+          columns: ['Reputation', 'Count'],
+          rows: ti.byReputation.map((row) => [row.reputation.toUpperCase(), String(row.count)]),
+        },
+      ],
+      limitations: [
+        'This read-only sample preview does not invoke the protected report-generation or export APIs.',
+        'Real audit logs, operational telemetry, external threat-intelligence evidence, and analyst identities are intentionally excluded.',
+        'Sign in as an authorized Tier 2 Responder, Threat Hunter, or SOC Lead to preview custom reports or export PDF/CSV artifacts.',
+      ],
+      recordCount: totalEvents + det.totalDetections + inc.totalIncidents + ti.totalIndicators,
+    };
+  }, [authenticated, sampleAnalyticsQuery.data]);
 
   const handlePreviewReport = useCallback(async () => {
     if (!canExportReports) {
@@ -239,7 +321,17 @@ export function AuditReportingPage({ onNavigate }: AuditReportingPageProps) {
 
       <ReportGeneratorWorkspace
         request={reportRequest}
-        preview={reportPreview}
+        preview={reportPreview ?? samplePreview}
+        isSamplePreview={Boolean(!reportPreview && samplePreview)}
+        requiresSignIn={!canExportReports}
+        actionGateLabel={authenticated ? 'Role Restricted' : 'Sign In Required'}
+        actionGateNotice={
+          !canExportReports
+            ? authenticated
+              ? 'Custom report previews and PDF/CSV exports require reports:export permission.'
+              : 'Preview generation and PDF/CSV exports require analyst sign-in.'
+            : undefined
+        }
         previewLoading={previewLoading}
         exportLoadingFormat={exportLoadingFormat}
         statusMessage={reportStatusMessage}
@@ -252,6 +344,12 @@ export function AuditReportingPage({ onNavigate }: AuditReportingPageProps) {
       <ReportHistoryTable
         history={historyQuery.data ?? []}
         loading={historyQuery.loading}
+        requiresSignIn={!canExportReports}
+        gateTitle={
+          authenticated
+            ? 'Requires reports:export permission'
+            : 'Analyst sign-in required'
+        }
         onInspectSnapshot={handleInspectSnapshot}
         onRedownload={handleRedownload}
       />

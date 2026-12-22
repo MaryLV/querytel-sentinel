@@ -208,7 +208,7 @@ export function SandboxUrlSubmissionBar({
   return (
     <ContentPanel
       title="Submit Suspicious URL for Investigation"
-      description="All URL validation and inspection execute strictly server-side through the SSRF-hardened Stage 5A inspection engine. The browser never fetches submitted URLs."
+      description="All URL validation and inspection execute strictly server-side through the SSRF-hardened inspection engine. The browser never fetches submitted URLs."
     >
       {!canRunSandbox ? (
         <PermissionGateBanner
@@ -217,7 +217,7 @@ export function SandboxUrlSubmissionBar({
           description={
             authenticated
               ? 'Your role cannot initiate new Zero-Day Sandbox investigations.'
-              : 'Read-only visitor mode: browse existing sandbox investigations below. Sign in as an analyst to submit new URLs.'
+              : 'Read-only visitor mode: browse historical simulated artifact scans (SIM-SBX-*) below. Live URL submission and investigation require analyst sign-in.'
           }
         />
       ) : (

@@ -99,12 +99,27 @@ export function ZeroDaySandboxPage({
       }
     }
 
+    if (!authenticated) {
+      if (legacyQuery.loading) return;
+      const simulatedLegacyScan = legacyScans.find(
+        (scan) =>
+          scan.origin === 'SIMULATED' &&
+          scan.isSimulated === true &&
+          scan.id.startsWith('SIM-SBX-'),
+      );
+      if (simulatedLegacyScan) {
+        setSelected({ kind: 'legacy_scan', id: simulatedLegacyScan.id });
+        return;
+      }
+    }
+
     if (investigations.length > 0) {
       setSelected({ kind: 'url_investigation', id: investigations[0].id });
     } else if (legacyScans.length > 0) {
       setSelected({ kind: 'legacy_scan', id: legacyScans[0].id });
     }
   }, [
+    authenticated,
     investigations,
     legacyScans,
     selected,
@@ -277,7 +292,7 @@ export function ZeroDaySandboxPage({
           detailData?.investigation.origin ??
           (selectedLegacyScan?.origin ?? 'SIMULATED')
         }
-        contextLabel="Stage 5B Analyst Workspace"
+        contextLabel="Safe URL & Artifact Analysis Workspace"
       />
 
       {/* Safe Inspection Policy Notice */}
@@ -300,6 +315,7 @@ export function ZeroDaySandboxPage({
       <SandboxOverviewStrip
         investigationsPayload={investigationsQuery.data}
         legacyScans={legacyScans}
+        authenticated={authenticated}
       />
 
       {/* Interactive URL Submission Panel */}
@@ -363,8 +379,8 @@ export function ZeroDaySandboxPage({
             {selected?.kind === 'url_investigation' && !authenticated ? (
               <PermissionGateBanner
                 permission="workspace:read"
-                title="Sign In to Inspect Investigation Details"
-                description="Queue summary metadata is visible in read-only visitor mode. Sign in as an analyst to inspect full findings, evidence, provider results, AI assessments, and linked records."
+                title="Sign In to Inspect URL Investigation Details"
+                description="Live URL submission and detailed URL investigation records require analyst sign-in. Select a historical simulated artifact scan (SIM-SBX-*) in the queue to explore a read-only inspection report."
               />
             ) : (
               <SandboxInvestigationDetailWorkspace

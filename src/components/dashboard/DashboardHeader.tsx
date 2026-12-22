@@ -34,7 +34,7 @@ export function DashboardHeader({
           <span aria-hidden="true" className="text-[#263449]">
             ·
           </span>
-          <span>Rule-Based Telemetry Simulation · Stage 2 SOC Console</span>
+          <span>Rule-Based Telemetry Simulation · SOC Operations Console</span>
           {lastUpdated && (
             <>
               <span aria-hidden="true" className="text-[#263449]">

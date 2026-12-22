@@ -14,7 +14,7 @@ export function PageHeader({
   title,
   subtitle,
   origin = 'SIMULATED',
-  contextLabel = 'Stage 1 Architectural Foundation',
+  contextLabel = 'Security Operations Platform',
   actions,
 }: PageHeaderProps) {
   return (

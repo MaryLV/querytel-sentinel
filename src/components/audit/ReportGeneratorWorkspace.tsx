@@ -5,6 +5,7 @@ import {
   FileSpreadsheet,
   FileText,
   Loader2,
+  Lock,
 } from 'lucide-react';
 import { useState } from 'react';
 import type {
@@ -82,6 +83,10 @@ const KEY_METRIC_TONE_CLASSES: Record<
 interface ReportGeneratorWorkspaceProps {
   request: ReportGenerationRequest;
   preview: GeneratedReportPayload | null;
+  isSamplePreview?: boolean;
+  requiresSignIn?: boolean;
+  actionGateLabel?: string;
+  actionGateNotice?: string;
   previewLoading: boolean;
   exportLoadingFormat: ReportExportFormat | null;
   statusMessage: string | null;
@@ -94,6 +99,10 @@ interface ReportGeneratorWorkspaceProps {
 export function ReportGeneratorWorkspace({
   request,
   preview,
+  isSamplePreview = false,
+  requiresSignIn = false,
+  actionGateLabel = 'Sign In Required',
+  actionGateNotice,
   previewLoading,
   exportLoadingFormat,
   statusMessage,
@@ -267,44 +276,78 @@ export function ReportGeneratorWorkspace({
                 type="button"
                 disabled={previewLoading}
                 onClick={onPreview}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-medium bg-[#0B1220] hover:bg-[#19263D] border border-[#263449] text-[#E6EDF7] cursor-pointer disabled:opacity-50"
+                title={requiresSignIn ? actionGateLabel : undefined}
+                aria-label={requiresSignIn ? `Preview Report (${actionGateLabel})` : 'Preview Report'}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-medium bg-[#0B1220] hover:bg-[#19263D] border border-[#263449] text-[#E6EDF7] cursor-pointer disabled:opacity-50 ${
+                  requiresSignIn ? 'opacity-80' : ''
+                }`}
               >
                 {previewLoading ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-[#38BDF8]" aria-hidden="true" />
+                ) : requiresSignIn ? (
+                  <Lock className="w-3.5 h-3.5 text-[#94A3B8]" aria-hidden="true" />
                 ) : (
                   <Eye className="w-3.5 h-3.5 text-[#38BDF8]" aria-hidden="true" />
                 )}
                 <span>Preview Report</span>
+                {requiresSignIn && (
+                  <span className="text-[10px] font-mono text-[#94A3B8]">({actionGateLabel})</span>
+                )}
               </button>
 
               <button
                 type="button"
                 disabled={exportLoadingFormat !== null}
                 onClick={() => onExport('pdf')}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-medium bg-[#EF4444]/15 hover:bg-[#EF4444]/25 border border-[#EF4444]/40 text-[#E6EDF7] cursor-pointer disabled:opacity-50"
+                title={requiresSignIn ? actionGateLabel : undefined}
+                aria-label={requiresSignIn ? `Export PDF (${actionGateLabel})` : 'Export PDF'}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-medium bg-[#EF4444]/15 hover:bg-[#EF4444]/25 border border-[#EF4444]/40 text-[#E6EDF7] cursor-pointer disabled:opacity-50 ${
+                  requiresSignIn ? 'opacity-80' : ''
+                }`}
               >
                 {exportLoadingFormat === 'pdf' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-[#EF4444]" aria-hidden="true" />
+                ) : requiresSignIn ? (
+                  <Lock className="w-3.5 h-3.5 text-[#94A3B8]" aria-hidden="true" />
                 ) : (
                   <FileText className="w-3.5 h-3.5 text-[#EF4444]" aria-hidden="true" />
                 )}
                 <span>Export PDF</span>
+                {requiresSignIn && (
+                  <span className="text-[10px] font-mono text-[#94A3B8]">({actionGateLabel})</span>
+                )}
               </button>
 
               <button
                 type="button"
                 disabled={exportLoadingFormat !== null}
                 onClick={() => onExport('csv')}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-medium bg-[#22C55E]/15 hover:bg-[#22C55E]/25 border border-[#22C55E]/40 text-[#E6EDF7] cursor-pointer disabled:opacity-50"
+                title={requiresSignIn ? actionGateLabel : undefined}
+                aria-label={requiresSignIn ? `Export CSV (${actionGateLabel})` : 'Export CSV'}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-medium bg-[#22C55E]/15 hover:bg-[#22C55E]/25 border border-[#22C55E]/40 text-[#E6EDF7] cursor-pointer disabled:opacity-50 ${
+                  requiresSignIn ? 'opacity-80' : ''
+                }`}
               >
                 {exportLoadingFormat === 'csv' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-[#22C55E]" aria-hidden="true" />
+                ) : requiresSignIn ? (
+                  <Lock className="w-3.5 h-3.5 text-[#94A3B8]" aria-hidden="true" />
                 ) : (
                   <FileSpreadsheet className="w-3.5 h-3.5 text-[#22C55E]" aria-hidden="true" />
                 )}
                 <span>Export CSV</span>
+                {requiresSignIn && (
+                  <span className="text-[10px] font-mono text-[#94A3B8]">({actionGateLabel})</span>
+                )}
               </button>
             </div>
+
+            {actionGateNotice && !errorMessage && !statusMessage && (
+              <div className="flex items-center gap-1.5 text-xs text-[#94A3B8]">
+                <Lock className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" aria-hidden="true" />
+                <span>{actionGateNotice}</span>
+              </div>
+            )}
 
             {statusMessage && (
               <div className="flex items-center gap-2 text-xs text-[#22C55E] font-mono">
@@ -324,10 +367,17 @@ export function ReportGeneratorWorkspace({
 
       {preview && (
         <ContentPanel
-          title={`Report Preview: ${preview.title}`}
+          title={
+            isSamplePreview
+              ? `Sample Preview: ${preview.title}`
+              : `Report Preview: ${preview.title}`
+          }
           description={preview.subtitle}
           actions={
-            <div className="flex items-center gap-3 text-xs font-mono">
+            <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
+              {isSamplePreview && (
+                <span className="text-[#06B6D4]">READ-ONLY DEMO SAMPLE</span>
+              )}
               <OriginLabel origin={preview.origin} />
               <span className="text-[#94A3B8]">
                 {new Date(preview.generatedAt).toLocaleString()}

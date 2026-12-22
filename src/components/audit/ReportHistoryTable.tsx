@@ -1,4 +1,4 @@
-import { Download, Eye, FileSpreadsheet, FileText } from 'lucide-react';
+import { Download, Eye, FileSpreadsheet, FileText, Lock } from 'lucide-react';
 import type { ReportExportFormat, ReportHistoryEntry } from '../../shared/types/security';
 import { ContentPanel } from '../ui/ContentPanel';
 import { EmptyState } from '../ui/StateViews';
@@ -7,6 +7,8 @@ import { OriginLabel } from '../ui/StatusIndicators';
 interface ReportHistoryTableProps {
   history: ReportHistoryEntry[];
   loading: boolean;
+  requiresSignIn?: boolean;
+  gateTitle?: string;
   onInspectSnapshot: (reportId: string) => void;
   onRedownload: (reportId: string, format: ReportExportFormat) => void;
 }
@@ -14,13 +16,19 @@ interface ReportHistoryTableProps {
 export function ReportHistoryTable({
   history,
   loading,
+  requiresSignIn = false,
+  gateTitle = 'Analyst sign-in required',
   onInspectSnapshot,
   onRedownload,
 }: ReportHistoryTableProps) {
   return (
     <ContentPanel
       title="Generated Report History"
-      description="Session log of generated security reports with point-in-time preview inspection and PDF/CSV re-export."
+      description={
+        requiresSignIn
+          ? 'Archived report metadata is visible read-only. Viewing snapshots and downloading PDF/CSV files require analyst sign-in.'
+          : 'Session log of generated security reports with point-in-time preview inspection and PDF/CSV re-export.'
+      }
       noPadding
     >
       {!loading && history.length === 0 ? (
@@ -77,28 +85,64 @@ export function ReportHistoryTable({
                       <button
                         type="button"
                         onClick={() => onInspectSnapshot(item.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0B1220] hover:bg-[#19263D] border border-[#263449] text-[#E6EDF7] cursor-pointer"
+                        title={requiresSignIn ? gateTitle : undefined}
+                        aria-label={
+                          requiresSignIn
+                            ? `View ${item.id} (${gateTitle})`
+                            : `View ${item.id}`
+                        }
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0B1220] hover:bg-[#19263D] border border-[#263449] text-[#E6EDF7] cursor-pointer ${
+                          requiresSignIn ? 'opacity-75' : ''
+                        }`}
                       >
-                        <Eye className="w-3 h-3 text-[#38BDF8]" aria-hidden="true" />
+                        {requiresSignIn ? (
+                          <Lock className="w-3 h-3 text-[#94A3B8]" aria-hidden="true" />
+                        ) : (
+                          <Eye className="w-3 h-3 text-[#38BDF8]" aria-hidden="true" />
+                        )}
                         <span>View</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => onRedownload(item.id, 'pdf')}
-                        aria-label={`Download ${item.id} as PDF`}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#0B1220] hover:bg-[#19263D] border border-[#263449] text-[#EF4444] cursor-pointer"
+                        title={requiresSignIn ? gateTitle : undefined}
+                        aria-label={
+                          requiresSignIn
+                            ? `Download ${item.id} as PDF (${gateTitle})`
+                            : `Download ${item.id} as PDF`
+                        }
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded bg-[#0B1220] hover:bg-[#19263D] border border-[#263449] text-[#EF4444] cursor-pointer ${
+                          requiresSignIn ? 'opacity-75' : ''
+                        }`}
                       >
-                        <FileText className="w-3 h-3" aria-hidden="true" />
+                        {requiresSignIn ? (
+                          <Lock className="w-3 h-3 text-[#94A3B8]" aria-hidden="true" />
+                        ) : (
+                          <FileText className="w-3 h-3" aria-hidden="true" />
+                        )}
                         <span>PDF</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => onRedownload(item.id, 'csv')}
-                        aria-label={`Download ${item.id} as CSV`}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#0B1220] hover:bg-[#19263D] border border-[#263449] text-[#22C55E] cursor-pointer"
+                        title={requiresSignIn ? gateTitle : undefined}
+                        aria-label={
+                          requiresSignIn
+                            ? `Download ${item.id} as CSV (${gateTitle})`
+                            : `Download ${item.id} as CSV`
+                        }
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded bg-[#0B1220] hover:bg-[#19263D] border border-[#263449] text-[#22C55E] cursor-pointer ${
+                          requiresSignIn ? 'opacity-75' : ''
+                        }`}
                       >
-                        <FileSpreadsheet className="w-3 h-3" aria-hidden="true" />
-                        <Download className="w-3 h-3" aria-hidden="true" />
+                        {requiresSignIn ? (
+                          <Lock className="w-3 h-3 text-[#94A3B8]" aria-hidden="true" />
+                        ) : (
+                          <>
+                            <FileSpreadsheet className="w-3 h-3" aria-hidden="true" />
+                            <Download className="w-3 h-3" aria-hidden="true" />
+                          </>
+                        )}
                         <span>CSV</span>
                       </button>
                     </div>

@@ -8,11 +8,13 @@ import type {
 interface SandboxOverviewStripProps {
   investigationsPayload: SandboxInvestigationListPayload | null;
   legacyScans: SandboxScan[];
+  authenticated?: boolean;
 }
 
 export function SandboxOverviewStrip({
   investigationsPayload,
   legacyScans,
+  authenticated = false,
 }: SandboxOverviewStripProps) {
   const urlSummary = investigationsPayload?.summary;
   const policy = investigationsPayload?.policy;
@@ -51,7 +53,11 @@ export function SandboxOverviewStrip({
             >
               <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>
-                {policy.aiConfigured ? 'Gemini Analyst Ready' : 'Gemini Not Configured'}
+                {policy.aiConfigured
+                  ? authenticated
+                    ? 'AI Analysis Configured'
+                    : 'AI Analysis (Sign-In Required)'
+                  : 'AI Analysis Not Configured'}
               </span>
             </span>
           </div>
