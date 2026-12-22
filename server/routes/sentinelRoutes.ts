@@ -1,5 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import {
+  attachOptionalSession,
   recordAuthorizationDenied,
   requireCsrfAndPermission,
   requirePermission,
@@ -36,6 +37,7 @@ import type {
   ReportType,
   ResponseWorkflowItem,
   ResponseWorkflowPhase,
+  SandboxInvestigation,
   SandboxScan,
   SecurityEvent,
   SeverityLevel,
@@ -492,6 +494,23 @@ function sendSuccess<T>(
     },
   };
   res.status(statusCode).json(payload);
+}
+
+function sanitizeSandboxInvestigationForVisitor(
+  inv: SandboxInvestigation,
+): SandboxInvestigation {
+  return {
+    ...inv,
+    modules: [],
+    findings: [],
+    evidence: [],
+    providerResults: [],
+    aiAnalysis: null,
+    report: null,
+    linkedEventIds: [],
+    linkedIndicatorIds: [],
+    notes: [],
+  };
 }
 
 export function createSentinelRouter(
@@ -1258,6 +1277,7 @@ export function createSentinelRouter(
 
   router.get(
     '/incidents/:id',
+    attachOptionalSession(dataStore),
     asyncHandler(async (req: Request, res: Response) => {
       const id = readStringParam(req.params.id, 80);
       if (!id) {
@@ -1265,7 +1285,39 @@ export function createSentinelRouter(
         return;
       }
       const detail = await service.getIncidentDetail(id);
-      sendSuccess(res, detail, 200, detail.incident.origin);
+      const isAuthenticated = Boolean(req.authAnalyst);
+      const canReadAudit = hasPermission(req.authAnalyst?.role, 'audit:read');
+      const canReadWorkspace = hasPermission(req.authAnalyst?.role, 'workspace:read');
+      const canReadReports = hasPermission(req.authAnalyst?.role, 'reports:export');
+
+      const relatedAuditLogs = isAuthenticated
+        ? canReadAudit
+          ? detail.relatedAuditLogs
+          : []
+        : detail.relatedAuditLogs.filter((log) => log.isSimulated === true);
+
+      const linkedSandboxInvestigations = detail.linkedSandboxInvestigations
+        ? isAuthenticated
+          ? canReadWorkspace
+            ? detail.linkedSandboxInvestigations.map((inv) =>
+                canReadReports ? inv : { ...inv, report: null },
+              )
+            : []
+          : detail.linkedSandboxInvestigations
+              .filter((inv) => inv.isSimulated === true)
+              .map(sanitizeSandboxInvestigationForVisitor)
+        : undefined;
+
+      sendSuccess(
+        res,
+        {
+          ...detail,
+          relatedAuditLogs,
+          linkedSandboxInvestigations,
+        },
+        200,
+        detail.incident.origin,
+      );
     }),
   );
 
@@ -1854,6 +1906,7 @@ export function createSentinelRouter(
 
   router.get(
     '/intelligence/:id',
+    attachOptionalSession(dataStore),
     asyncHandler(async (req: Request, res: Response) => {
       const id = readStringParam(req.params.id, 80);
       if (!id) {
@@ -1861,7 +1914,19 @@ export function createSentinelRouter(
         return;
       }
       const detail = await service.getThreatIndicatorDetail(id);
-      sendSuccess(res, detail);
+      const isAuthenticated = Boolean(req.authAnalyst);
+      const canReadAudit = hasPermission(req.authAnalyst?.role, 'audit:read');
+
+      const relatedAuditLogs = isAuthenticated
+        ? canReadAudit
+          ? detail.relatedAuditLogs
+          : []
+        : detail.relatedAuditLogs.filter((log) => log.isSimulated === true);
+
+      sendSuccess(res, {
+        ...detail,
+        relatedAuditLogs,
+      });
     }),
   );
 

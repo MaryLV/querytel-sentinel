@@ -814,6 +814,296 @@ registerTest('10. SentinelService requireExplicitActor rejects missing actor & f
   assert.equal(hasAuthPermission(true, leadPerms, 'audit:read'), true);
 });
 
+registerTest('11. Public incident and intelligence details redact linked sandbox investigations and non-simulated audit logs', async () => {
+  const env = await createStage75bTestEnv();
+  try {
+    const incidents = await env.repo.incidents.findAll();
+    const indicators = await env.repo.indicators.findAll();
+    const targetIncident = incidents[0];
+    const targetIndicator = indicators[0];
+    assert.ok(targetIncident && targetIndicator);
+
+    const existingSimSbx = await env.repo.sandboxInvestigations.findById('SBX-INV-1001');
+    assert.ok(existingSimSbx && existingSimSbx.riskAssessment);
+
+    const nowIso = new Date().toISOString();
+
+    // Link a simulated sandbox investigation populated with private/sensitive detail fields
+    await env.repo.sandboxInvestigations.update(existingSimSbx.id, {
+      isSimulated: true,
+      origin: 'SIMULATED',
+      linkedIncidentId: targetIncident.id,
+      notes: ['SIM_PRIVATE_ANALYST_NOTE'],
+      linkedEventIds: ['SIM-EVT-PRIVATE-1'],
+      linkedIndicatorIds: [targetIndicator.id],
+      aiAnalysis: {
+        status: 'completed',
+        provenance: 'AI_GENERATED',
+        model: 'test-model',
+        generatedAt: nowIso,
+        summary: 'SIM_PRIVATE_AI_SUMMARY',
+        correlatedPatterns: ['pattern'],
+        verifiedEvidenceRefs: ['ev-1'],
+        hypotheses: ['hyp'],
+        uncertaintyNotes: ['note'],
+        recommendedSteps: ['step'],
+      },
+      report: {
+        investigationId: existingSimSbx.id,
+        generatedAt: nowIso,
+        targetUrl: existingSimSbx.target.normalizedUrl,
+        status: existingSimSbx.status,
+        overallProvenance: 'SIMULATED',
+        executiveSummary: 'SIM_PRIVATE_REPORT_SUMMARY',
+        riskAssessment: existingSimSbx.riskAssessment,
+        moduleSummaries: [],
+        findingsCount: existingSimSbx.findings.length,
+        limitations: ['test'],
+        aiAnalysis: null,
+      },
+    });
+
+    // Also link a non-simulated live sandbox investigation to the same incident
+    const liveSbxId = 'SBX-INV-LIVE-TEST-1';
+    await env.repo.sandboxInvestigations.create({
+      ...existingSimSbx,
+      id: liveSbxId,
+      origin: 'LOCAL_TELEMETRY',
+      isSimulated: false,
+      inspectionMode: 'controlled_live',
+      target: {
+        ...existingSimSbx.target,
+        rawInput: 'https://live-target.example.org/private-path',
+        normalizedUrl: 'https://live-target.example.org/private-path',
+        hostname: 'live-target.example.org',
+      },
+      linkedIncidentId: targetIncident.id,
+      notes: ['LIVE_PRIVATE_ANALYST_NOTE'],
+      linkedEventIds: ['LIVE-EVT-1'],
+      linkedIndicatorIds: [targetIndicator.id],
+    });
+
+    // Seed both simulated and non-simulated audit logs for the incident and indicator
+    const simIncAuditId = 'SIM-AUD-TEST-INC-1';
+    const liveIncAuditId = 'LIVE-AUD-TEST-INC-1';
+    const simIocAuditId = 'SIM-AUD-TEST-IOC-1';
+    const liveIocAuditId = 'LIVE-AUD-TEST-IOC-1';
+
+    await env.repo.auditLogs.create({
+      id: simIncAuditId,
+      timestamp: nowIso,
+      actorAnalystId: env.analysts.socLead.id,
+      actorName: env.analysts.socLead.name,
+      action: 'incident.simulated.test',
+      resourceType: 'incident',
+      resourceId: targetIncident.id,
+      origin: 'SIMULATED',
+      isSimulated: true,
+      outcome: 'success',
+      sourceContext: 'test',
+      details: 'Simulated incident audit entry',
+    });
+    await env.repo.auditLogs.create({
+      id: liveIncAuditId,
+      timestamp: nowIso,
+      actorAnalystId: env.analysts.socLead.id,
+      actorName: env.analysts.socLead.name,
+      action: 'incident.live.test',
+      resourceType: 'incident',
+      resourceId: targetIncident.id,
+      origin: 'LOCAL_TELEMETRY',
+      isSimulated: false,
+      outcome: 'success',
+      sourceContext: 'test',
+      details: 'Real operational incident audit entry',
+    });
+    await env.repo.auditLogs.create({
+      id: simIocAuditId,
+      timestamp: nowIso,
+      actorAnalystId: env.analysts.socLead.id,
+      actorName: env.analysts.socLead.name,
+      action: 'indicator.simulated.test',
+      resourceType: 'indicator',
+      resourceId: targetIndicator.id,
+      origin: 'SIMULATED',
+      isSimulated: true,
+      outcome: 'success',
+      sourceContext: 'test',
+      details: `Simulated IOC audit entry for ${targetIndicator.id}`,
+    });
+    await env.repo.auditLogs.create({
+      id: liveIocAuditId,
+      timestamp: nowIso,
+      actorAnalystId: env.analysts.socLead.id,
+      actorName: env.analysts.socLead.name,
+      action: 'indicator.live.test',
+      resourceType: 'indicator',
+      resourceId: targetIndicator.id,
+      origin: 'EXTERNAL_THREAT_INTEL',
+      isSimulated: false,
+      outcome: 'success',
+      sourceContext: 'test',
+      details: `Real operational IOC audit entry for ${targetIndicator.id}`,
+    });
+
+    // 1. Unauthenticated incident detail
+    const anonIncRes = await fetch(`${env.baseUrl}/api/v1/incidents/${targetIncident.id}`);
+    assert.equal(anonIncRes.status, 200);
+    const anonInc = (await anonIncRes.json()) as {
+      data: {
+        incident: { id: string };
+        relatedAuditLogs: Array<{ id: string; isSimulated: boolean }>;
+        linkedSandboxInvestigations: Array<{
+          id: string;
+          isSimulated: boolean;
+          modules: unknown[];
+          findings: unknown[];
+          evidence: unknown[];
+          providerResults: unknown[];
+          aiAnalysis: unknown;
+          report: unknown;
+          linkedEventIds: unknown[];
+          linkedIndicatorIds: unknown[];
+          notes: unknown[];
+        }>;
+      };
+    };
+    assert.equal(anonInc.data.incident.id, targetIncident.id);
+    // Only simulated sandbox investigation summary is returned; non-simulated is omitted
+    assert.deepEqual(
+      anonInc.data.linkedSandboxInvestigations.map((inv) => inv.id),
+      [existingSimSbx.id],
+    );
+    const anonSimSbx = anonInc.data.linkedSandboxInvestigations[0];
+    assert.equal(anonSimSbx.isSimulated, true);
+    assert.deepEqual(anonSimSbx.modules, []);
+    assert.deepEqual(anonSimSbx.findings, []);
+    assert.deepEqual(anonSimSbx.evidence, []);
+    assert.deepEqual(anonSimSbx.providerResults, []);
+    assert.equal(anonSimSbx.aiAnalysis, null);
+    assert.equal(anonSimSbx.report, null);
+    assert.deepEqual(anonSimSbx.linkedEventIds, []);
+    assert.deepEqual(anonSimSbx.linkedIndicatorIds, []);
+    assert.deepEqual(anonSimSbx.notes, []);
+    // Only simulated audit logs are returned to unauthenticated visitors
+    assert.ok(anonInc.data.relatedAuditLogs.some((l) => l.id === simIncAuditId));
+    assert.ok(anonInc.data.relatedAuditLogs.every((l) => l.isSimulated === true));
+    assert.equal(
+      anonInc.data.relatedAuditLogs.some((l) => l.id === liveIncAuditId),
+      false,
+    );
+
+    // 2. Unauthenticated intelligence detail
+    const anonIocRes = await fetch(`${env.baseUrl}/api/v1/intelligence/${targetIndicator.id}`);
+    assert.equal(anonIocRes.status, 200);
+    const anonIoc = (await anonIocRes.json()) as {
+      data: {
+        indicator: { id: string };
+        relatedAuditLogs: Array<{ id: string; isSimulated: boolean }>;
+      };
+    };
+    assert.equal(anonIoc.data.indicator.id, targetIndicator.id);
+    assert.ok(anonIoc.data.relatedAuditLogs.some((l) => l.id === simIocAuditId));
+    assert.ok(anonIoc.data.relatedAuditLogs.every((l) => l.isSimulated === true));
+    assert.equal(
+      anonIoc.data.relatedAuditLogs.some((l) => l.id === liveIocAuditId),
+      false,
+    );
+
+    // 3. Tier 1 analyst (workspace:read, NO audit:read, NO reports:export)
+    const tier1IncRes = await fetch(`${env.baseUrl}/api/v1/incidents/${targetIncident.id}`, {
+      headers: { cookie: cookieHeader(env.tokens.tier1) },
+    });
+    assert.equal(tier1IncRes.status, 200);
+    const tier1Inc = (await tier1IncRes.json()) as {
+      data: {
+        relatedAuditLogs: unknown[];
+        linkedSandboxInvestigations: Array<{ id: string; report: unknown }>;
+      };
+    };
+    assert.deepEqual(tier1Inc.data.relatedAuditLogs, []);
+    assert.equal(tier1Inc.data.linkedSandboxInvestigations.length, 2);
+    assert.ok(tier1Inc.data.linkedSandboxInvestigations.every((inv) => inv.report === null));
+
+    const tier1IocRes = await fetch(`${env.baseUrl}/api/v1/intelligence/${targetIndicator.id}`, {
+      headers: { cookie: cookieHeader(env.tokens.tier1) },
+    });
+    assert.equal(tier1IocRes.status, 200);
+    const tier1Ioc = (await tier1IocRes.json()) as { data: { relatedAuditLogs: unknown[] } };
+    assert.deepEqual(tier1Ioc.data.relatedAuditLogs, []);
+
+    // 4. Unknown-role session is treated by attachOptionalSession as unauthenticated (visitor mode)
+    const unknownIncRes = await fetch(`${env.baseUrl}/api/v1/incidents/${targetIncident.id}`, {
+      headers: { cookie: cookieHeader(env.tokens.unknownRole) },
+    });
+    assert.equal(unknownIncRes.status, 200);
+    const unknownInc = (await unknownIncRes.json()) as {
+      data: {
+        relatedAuditLogs: Array<{ id: string; isSimulated: boolean }>;
+        linkedSandboxInvestigations: Array<{ id: string; notes: unknown[]; report: unknown }>;
+      };
+    };
+    assert.ok(unknownInc.data.relatedAuditLogs.every((l) => l.isSimulated === true));
+    assert.equal(
+      unknownInc.data.relatedAuditLogs.some((l) => l.id === liveIncAuditId),
+      false,
+    );
+    assert.deepEqual(
+      unknownInc.data.linkedSandboxInvestigations.map((inv) => inv.id),
+      [existingSimSbx.id],
+    );
+    assert.deepEqual(unknownInc.data.linkedSandboxInvestigations[0].notes, []);
+    assert.equal(unknownInc.data.linkedSandboxInvestigations[0].report, null);
+
+    // 5. Authorized SOC Lead (workspace:read, audit:read, reports:export)
+    const leadIncRes = await fetch(`${env.baseUrl}/api/v1/incidents/${targetIncident.id}`, {
+      headers: { cookie: cookieHeader(env.tokens.socLead) },
+    });
+    assert.equal(leadIncRes.status, 200);
+    const leadInc = (await leadIncRes.json()) as {
+      data: {
+        relatedAuditLogs: Array<{ id: string }>;
+        linkedSandboxInvestigations: Array<{ id: string; notes: string[]; report: unknown }>;
+      };
+    };
+    assert.ok(leadInc.data.relatedAuditLogs.some((l) => l.id === simIncAuditId));
+    assert.ok(leadInc.data.relatedAuditLogs.some((l) => l.id === liveIncAuditId));
+    const leadSimSbx = leadInc.data.linkedSandboxInvestigations.find(
+      (inv) => inv.id === existingSimSbx.id,
+    );
+    const leadLiveSbx = leadInc.data.linkedSandboxInvestigations.find(
+      (inv) => inv.id === liveSbxId,
+    );
+    assert.ok(leadSimSbx && leadLiveSbx);
+    assert.ok(leadSimSbx.notes.includes('SIM_PRIVATE_ANALYST_NOTE'));
+    assert.ok(leadSimSbx.report !== null);
+    assert.ok(leadLiveSbx.notes.includes('LIVE_PRIVATE_ANALYST_NOTE'));
+
+    const leadIocRes = await fetch(`${env.baseUrl}/api/v1/intelligence/${targetIndicator.id}`, {
+      headers: { cookie: cookieHeader(env.tokens.socLead) },
+    });
+    assert.equal(leadIocRes.status, 200);
+    const leadIoc = (await leadIocRes.json()) as {
+      data: { relatedAuditLogs: Array<{ id: string }> };
+    };
+    assert.ok(leadIoc.data.relatedAuditLogs.some((l) => l.id === simIocAuditId));
+    assert.ok(leadIoc.data.relatedAuditLogs.some((l) => l.id === liveIocAuditId));
+
+    // Dedicated audit endpoints remain unchanged
+    assert.equal((await fetch(`${env.baseUrl}/api/v1/audit`)).status, 401);
+    assert.equal(
+      (
+        await fetch(`${env.baseUrl}/api/v1/audit`, {
+          headers: { cookie: cookieHeader(env.tokens.tier1) },
+        })
+      ).status,
+      403,
+    );
+  } finally {
+    await env.close();
+  }
+});
+
 async function run(): Promise<void> {
   console.log('=== Stage 7.5B Route Protection, RBAC & CSRF Tests ===');
   let passed = 0;
