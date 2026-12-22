@@ -1,0 +1,33 @@
+
+name: Provision Initial Analyst Account
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  provision:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Provision Elena Vance
+        env:
+          MIGRATION_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+          SENTINEL_PROVISION_PASSWORD: ${{ secrets.SENTINEL_PROVISION_PASSWORD }}
+        run: |
+          npm run auth:provision -- \
+            --analyst-id analyst-elena-vance \
+            --email "***REMOVED***"
