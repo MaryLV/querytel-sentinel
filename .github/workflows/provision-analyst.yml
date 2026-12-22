@@ -1,4 +1,3 @@
-
 name: Provision Initial Analyst Account
 
 on:
@@ -15,19 +14,26 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: "22"
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: bun install --frozen-lockfile
 
-      - name: Provision Elena Vance
+      - name: Provision analyst account
         env:
           MIGRATION_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
           SENTINEL_PROVISION_PASSWORD: ${{ secrets.SENTINEL_PROVISION_PASSWORD }}
+          SENTINEL_PROVISION_EMAIL: ${{ secrets.SENTINEL_PROVISION_EMAIL }}
         run: |
+          test -n "$SENTINEL_PROVISION_EMAIL"
           npm run auth:provision -- \
             --analyst-id analyst-elena-vance \
-            --email "***REMOVED***"
+            --email "$SENTINEL_PROVISION_EMAIL"
