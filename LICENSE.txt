@@ -1,0 +1,38 @@
+Copyright (c) 2026 Querytel Sentinel. All Rights Reserved.
+
+PROPRIETARY PORTFOLIO LICENSE — ALL RIGHTS RESERVED
+
+This repository, including its source code, documentation, visual assets,
+screenshots, designs, schemas, and related materials (collectively, the
+"Software"), is proprietary and confidential intellectual property owned by
+Querytel Sentinel. All rights are reserved by the copyright holder.
+
+1. Permitted Viewing
+   Public availability of this repository is provided strictly for portfolio
+   evaluation, educational inspection, and personal review. Viewing the
+   repository does not transfer any ownership interest, license, or reuse
+   rights.
+
+2. Prohibited Uses
+   Without prior written permission from the copyright holder, you may not:
+   - Copy, reproduce, or mirror the Software, in whole or in part;
+   - Modify, adapt, translate, or create derivative works based on the Software;
+   - Distribute, publish, redistribute, or make the Software available to
+     third parties;
+   - Sublicense, sell, rent, lease, or use the Software for any commercial or
+     revenue-generating purpose; or
+   - Incorporate the Software into another product, service, or repository.
+
+3. No Open-Source Grant
+   Nothing in this repository constitutes an open-source license (such as MIT,
+   Apache, GPL, BSD, or similar licenses) or an implied grant of patent,
+   trademark, or copyright rights.
+
+4. No Warranty
+   The Software is provided "AS IS" for portfolio viewing only, without
+   warranty of any kind, express or implied. In no event shall the copyright
+   holder be liable for any claim, damages, or other liability arising from
+   viewing or attempting to use the Software.
+
+For permission requests, contact the copyright holder through the repository
+owner's established contact channel.
